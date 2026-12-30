@@ -19,7 +19,14 @@ In the `mcp_over_mqtt_demo` project, let's create a simple MCP server that expos
 
 ```python
 # demo_mcp_server.py
+import os
+import secrets
 from mcp.server.fastmcp import FastMCP
+
+# broker.emqx.io gives each username its own topic space. Use the same username
+# for the MCP server and client: set MQTT_USERNAME to the username the other one prints.
+USERNAME = os.environ.get("MQTT_USERNAME") or f"emqx-{secrets.token_hex(8)}"
+print(f"Username: {USERNAME}")
 
 # Create an MCP server
 mcp = FastMCP(
@@ -28,6 +35,7 @@ mcp = FastMCP(
     mqtt_server_description="A simple FastMCP server that exposes a calculator tool",
     mqtt_options={
         "host": "broker.emqx.io",
+        "username": USERNAME,
     },
 )
 
@@ -51,12 +59,19 @@ In the same project, let's create a simple MCP client that connects to the serve
 ```python
 # demo_mcp_client.py
 import logging
+import os
+import secrets
 import anyio
 import mcp.client.mqtt as mcp_mqtt
 from mcp.shared.mqtt import configure_logging
 
 configure_logging(level="INFO")
 logger = logging.getLogger(__name__)
+
+# broker.emqx.io gives each username its own topic space. Use the same username
+# for the MCP server and client: set MQTT_USERNAME to the username the other one prints.
+USERNAME = os.environ.get("MQTT_USERNAME") or f"emqx-{secrets.token_hex(8)}"
+print(f"Username: {USERNAME}")
 
 async def on_mcp_server_discovered(client, server_name):
     logger.info(f"Discovered {server_name}, connecting ...")
@@ -97,9 +112,10 @@ async def main():
         on_mcp_disconnect = on_mcp_disconnect,
         mqtt_options = mcp_mqtt.MqttOptions(
             host="broker.emqx.io",
+            username=USERNAME,
         )
     ) as client:
-        client.start()
+        await client.start()
         while True:
             ## Simulate other works while the MQTT transport client is running in the background...
             await anyio.sleep(20)
@@ -117,16 +133,20 @@ uv add git+https://github.com/emqx/mcp-python-sdk --branch main
 uv add "mcp[cli]"
 ```
 
+The demo connects to the public broker broker.emqx.io, which gives each username its own topic space. The client and server must use the same username to find each other. Each program uses the username in the `MQTT_USERNAME` environment variable, or generates a random one, and prints it at start.
+
 2. Now run the client:
 
 ```bash
 uv run demo_mcp_client.py
 ```
 
-3. Open a new terminal and run the server:
+The client prints a line such as `Username: emqx-1a2b3c4d5e6f7a8b`.
+
+3. Open a new terminal and run the server with the username that the client printed:
 
 ```bash
-uv run mcp run --transport mqtt ./demo_mcp_server.py
+MQTT_USERNAME=<username printed by the client> uv run mcp run --transport mqtt ./demo_mcp_server.py
 ```
 
 Although the client was started first, it will discover the servers and connect to it. The client will then list the available tools and resources, and call the `add` tool with the arguments `a=1` and `b=2`.
